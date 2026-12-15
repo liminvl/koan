@@ -413,5 +413,33 @@
       "dist/codex/skills/koan-init/references/document-routing.md": 3900,
       "dist/codex/skills/koan-wrap/references/document-routing.md": 3900
     }
+  },
+  {
+    "date": "2026-12-15",
+    "sizes": {
+      "dist/agents/AGENTS.md": 5093,
+      "dist/claude/skills/koan/SKILL.md": 6387,
+      "dist/claude/skills/koan-wrap/SKILL.md": 8151,
+      "dist/claude/skills/koan-init/SKILL.md": 5882,
+      "dist/claude/skills/koan-init/references/project-shapes.md": 5693,
+      "dist/claude/skills/koan-readback/SKILL.md": 2275,
+      "dist/claude/skills/koan-lint/SKILL.md": 2542,
+      "dist/claude/skills/koan-jazz/SKILL.md": 4400,
+      "dist/claude/skills/koan-init/references/document-routing.md": 3900,
+      "dist/claude/skills/koan-wrap/references/document-routing.md": 3900,
+      "dist/claude/skills/koan-init/references/profiles.md": 4512,
+      "dist/claude/skills/koan-wrap/references/profiles.md": 4512,
+      "dist/codex/skills/koan/SKILL.md": 6377,
+      "dist/codex/skills/koan-wrap/SKILL.md": 8111,
+      "dist/codex/skills/koan-init/SKILL.md": 5664,
+      "dist/codex/skills/koan-init/references/project-shapes.md": 5693,
+      "dist/codex/skills/koan-readback/SKILL.md": 2258,
+      "dist/codex/skills/koan-lint/SKILL.md": 2542,
+      "dist/codex/skills/koan-jazz/SKILL.md": 4375,
+      "dist/codex/skills/koan-init/references/document-routing.md": 3900,
+      "dist/codex/skills/koan-wrap/references/document-routing.md": 3900,
+      "dist/codex/skills/koan-init/references/profiles.md": 4512,
+      "dist/codex/skills/koan-wrap/references/profiles.md": 4512
+    }
   }
 ]

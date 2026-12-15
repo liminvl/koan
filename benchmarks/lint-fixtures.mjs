@@ -17,8 +17,10 @@
 // check firing on a healthy shape, not a check missing a fault, and a warning
 // that fires on healthy repos teaches the reader to skip the check entirely
 // (D-019's revisit-if). Offline, no API cost.
-import { lint } from '../src/lifecycle/lint.mjs';
-import { fixtureDir, gitInit } from './claude-cli.mjs';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { lint, workspaceRoots } from '../src/lifecycle/lint.mjs';
+import { fixtureDir, gitInit, gitOut } from './claude-cli.mjs';
 
 // The shape a healthy consumer repo has: wired, sectioned, one open decision.
 // Every pin below is this plus one deviation, so a failure names one cause.
@@ -65,6 +67,33 @@ const PINS = [
     options: { contextFiles: ['docs/missing.md'] }, fires: 'Task context file docs/missing.md' },
   { name: 'directory is not a task document', files: BASE,
     options: { contextFiles: ['docs'] }, fires: 'not a file' },
+
+  // ---- profiles, overrides and the awaiting status (D-050) -----------------
+  { name: 'a hybrid Profile line is clean',
+    files: with_({ 'CLAUDE.md': '**Profile:** game, code\n' + BASE['CLAUDE.md'] }), clean: true },
+  { name: 'a budget override without a reason is ignored, and says so',
+    files: with_({ 'CLAUDE.md': '**Budget:** decisions 40k\n' + BASE['CLAUDE.md'] }),
+    fires: 'states no reason' },
+  { name: 'a reasoned override raises the ceiling it names',
+    files: with_({ 'CLAUDE.md': '**Budget:** decisions 40k — 60 live systems, each cited from code\n' + BASE['CLAUDE.md'],
+      'docs/DECISIONS.md': BASE['docs/DECISIONS.md'] + 'x'.repeat(35000) }),
+    silent: 'docs/DECISIONS.md is' },
+  { name: '…and moves the hard stop with it (50k is a warning under a 40k override)',
+    files: with_({ 'CLAUDE.md': '**Budget:** decisions 40k — 60 live systems, each cited from code\n' + BASE['CLAUDE.md'],
+      'docs/DECISIONS.md': BASE['docs/DECISIONS.md'] + 'x'.repeat(50000) }),
+    fires: '(> 40000)', silent: 'hard' },
+  { name: '…while an example of the line inside a comment overrides nothing',
+    files: with_({ 'CLAUDE.md': '<!-- e.g.\n     **Budget:** decisions 40k — why -->\n' + BASE['CLAUDE.md'],
+      'docs/DECISIONS.md': BASE['docs/DECISIONS.md'] + 'x'.repeat(35000) }),
+    fires: '(> 30000)' },
+  { name: 'an awaiting entry behind a stub keeps index/archive parity',
+    files: with_({
+      'docs/DECISIONS.md': '# Decisions\n\n### D-001: a\n- **Status:** accepted\n\n## Awaiting human judgement\n- **D-002** — dash i-frames — awaiting playtest · archived\n\n## Archived decisions index\n',
+      'docs/DECISIONS-archive.md': '# Archive\n\n### D-002: dash i-frames\n- **Status:** awaiting playtest · ' + old + '\n' }),
+    clean: true },
+  { name: 'an old awaiting entry in the main log is not an archive candidate',
+    files: with_({ 'docs/DECISIONS.md': '# Decisions\n\n### D-001: a\n- **Status:** awaiting playtest · ' + old + '\n\n## Archived decisions index\n' }),
+    silent: 'archive candidate' },
 
   // ---- the healthy shape says nothing at all ------------------------------
   { name: 'clean consumer shape', files: BASE, clean: true },
@@ -282,7 +311,54 @@ const PINS = [
 
 // Pins that need the fixture to BE a repo: checks 6, 11 and 12 read git, and
 // skip silently outside one — so without a real repo they would pass vacuously.
+// History for the pressure pins: commit `n` successive versions of one file.
+// Each differs by a few chars — a log held at the wall by trimming, in miniature.
+const NEAR_LOG = BASE['docs/DECISIONS.md'].replace('accepted', 'implemented · 2026-01-01') + '\n### D-002: b\n- **Status:** awaiting playtest\n' + 'x'.repeat(28900);
+const churn = (rel, text, n = 6) => (dir) => {
+  for (let i = 0; i < n; i++) {
+    writeFileSync(join(dir, rel), text + 'y'.repeat(i));
+    gitOut(dir, ['commit', '-am', `trim ${i}`]);
+  }
+};
+const PROFILED = '**Profile:** game\n' + BASE['CLAUDE.md'];
+const WORKSPACE = Object.fromEntries(Object.entries(BASE).map(([f, t]) => [`games/a/${f}`, t]));
+
 const GIT_PINS = [
+  // Pressure (D-050). The positive pin is the field failure: 25 commits that
+  // existed only to get back under a number, and koan never named the move.
+  { name: 'a profiled log held at the ceiling across commits is named as pressure',
+    files: with_({ 'CLAUDE.md': PROFILED, 'docs/DECISIONS.md': NEAR_LOG }),
+    after: churn('docs/DECISIONS.md', NEAR_LOG),
+    fires: '1 are settled and 1 await human judgement' },
+  // "Existing repos with no profile behave exactly as today" — the same history.
+  { name: '…but the same history without a Profile line is silent',
+    files: with_({ 'docs/DECISIONS.md': NEAR_LOG }),
+    after: churn('docs/DECISIONS.md', NEAR_LOG), silent: 'has sat within' },
+  { name: '…and a full file with a short history is just a full session',
+    files: with_({ 'CLAUDE.md': PROFILED, 'docs/DECISIONS.md': NEAR_LOG }),
+    after: churn('docs/DECISIONS.md', NEAR_LOG, 3), silent: 'has sat within' },
+  // The structural fix must clear the warning BEFORE it is committed, or the
+  // hook keeps nagging through the very session that did the right thing.
+  { name: '…and the move clears it at once, uncommitted',
+    files: with_({ 'CLAUDE.md': PROFILED, 'docs/DECISIONS.md': NEAR_LOG }),
+    after: (dir) => { churn('docs/DECISIONS.md', NEAR_LOG)(dir); writeFileSync(join(dir, 'docs/DECISIONS.md'), BASE['docs/DECISIONS.md']); },
+    silent: 'has sat within' },
+  { name: 'constitution pressure names the section to move and the profile\'s home for it',
+    files: with_({ 'CLAUDE.md': PROFILED + '\n## Gotchas\n' + 'g'.repeat(19200) + '\n' }),
+    after: churn('CLAUDE.md', PROFILED + '\n## Gotchas\n' + 'g'.repeat(19200) + '\n'),
+    fires: 'docs/feature-map.md' },
+  // Nested roots (a workspace). Check 6 once counted the whole repo, so a
+  // sibling game's commits made this root's HANDOFF read as stale.
+  { name: 'a nested root is not stale because a sibling root moved',
+    files: { ...WORKSPACE, 'games/b/notes.md': 'n\n' }, sub: 'games/a',
+    after: (dir) => { writeFileSync(join(dir, 'games/b/notes.md'), 'more\n'); gitOut(dir, ['commit', '-am', 'sibling']); },
+    clean: true },
+  { name: 'a profiled nested root is charged for the workspace constitution above it',
+    files: { ...WORKSPACE, 'games/a/CLAUDE.md': PROFILED, 'CLAUDE.md': '# workspace\n' + 'w'.repeat(51000) }, sub: 'games/a',
+    fires: '../../CLAUDE.md' },
+  { name: '…and an unprofiled one keeps the number it had',
+    files: { ...WORKSPACE, 'CLAUDE.md': '# workspace\n' + 'w'.repeat(51000) }, sub: 'games/a', clean: true },
+
   // Check 11 is the one demonstrably written AROUND: HANDOFF once recorded a
   // line "written to dodge check 11" that went stale within the hour. The
   // section scoping is what makes writing the truth cheaper than dodging, so
@@ -359,7 +435,7 @@ const GIT_PINS = [
 export function runLintFixtures() {
   const failures = [];
   const run = (pin, dir) => {
-    const { errors, warnings } = lint(dir, pin.options);
+    const { errors, warnings } = lint(pin.sub ? join(dir, pin.sub) : dir, pin.options);
     const said = [...errors, ...warnings];
     const has = (needle) => said.some((m) => m.includes(needle));
     if (pin.clean && said.length)
@@ -374,8 +450,17 @@ export function runLintFixtures() {
   // gitInit commits the whole fixture, so the tree is clean and every file is
   // tracked — which is exactly the state check 11 ("claims uncommitted work but
   // the tree is clean") and check 12 (`git ls-files`) need to reach at all.
-  for (const pin of GIT_PINS) run(pin, gitInit(fixtureDir(pin.files, 'lintfix-git')));
-  return { checked: PINS.length + GIT_PINS.length, failures };
+  for (const pin of GIT_PINS) {
+    const dir = gitInit(fixtureDir(pin.files, 'lintfix-git'));
+    pin.after?.(dir);
+    run(pin, dir);
+  }
+  // --workspace discovery: both nested roots are found — including the one that
+  // lost its HANDOFF, which a HANDOFF-only rule would skip without a word.
+  const ws = fixtureDir({ 'CLAUDE.md': '# w\n', 'games/a/docs/HANDOFF.md': 'h\n', 'games/b/docs/DECISIONS.md': 'd\n', 'notes/x.md': 'n\n' }, 'lintfix-ws');
+  const found = workspaceRoots(ws).map((r) => r.slice(ws.length + 1).replace(/\\/g, '/')).sort().join(',');
+  if (found !== 'games/a,games/b') failures.push(`workspace discovery: expected games/a,games/b, got ${found || 'nothing'}`);
+  return { checked: PINS.length + GIT_PINS.length + 1, failures };
 }
 
 // Run standalone to see the pins listed: `node benchmarks/lint-fixtures.mjs`.

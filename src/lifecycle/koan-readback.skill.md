@@ -21,7 +21,11 @@ description: >-
    - the **Objective** and current state (from HANDOFF),
    - the Shape line, what proves a change (Checks) + hard constraints (from CLAUDE.md),
    - the live decisions you must not silently reverse (top DECISIONS entries),
-   - the dead ends In progress records — what not to retry.
+   - the dead ends In progress records — what not to retry,
+   - **waiting on you**: every `awaiting` Status and stub in DECISIONS, plus
+     HANDOFF's human-owed lines.
+   Constitution lacks a `**Profile:**` or `**Shape:**` line? Say so in one
+   bullet: `/koan-init` backfills it (pressure warnings need a Profile).
 4. Close with two headed sections:
    - **`### Recommended Next Steps`** — a short numbered list: what you'd do
      next, and which canonical example you'd follow.

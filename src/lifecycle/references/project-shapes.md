@@ -4,6 +4,7 @@ Read by `koan-init` §0 only. Shapes are **lenses for inference and seeding, not
 labels**: the constitution gets one plain-words `**Shape:**` line, and the
 load-bearing fact — what proves a change is done — goes in `## Checks`. Most
 repos are hybrids; name the primary first and the rest in the same sentence.
+The parsed `**Profile:**` line is separate — see [profiles](profiles.md).
 
 **The trap, for every shape:** never invent a test suite, a backup, an eval set,
 an SLO or a rollback path because the shape usually has one. Record what exists;

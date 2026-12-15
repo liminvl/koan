@@ -160,6 +160,13 @@
 - **Status:** implemented · _2026-10-25_ — suite loads; first run recorded in `benchmarks/results/2026-10-25-discovery-and-research.md`.
 - **Revisit if:** a discovery case fails on a cited model (then the description, not the rule, is the fix — [[D-025]]), or trail's sonnet-5 refresh demotes it.
 
+### D-050: Profiles change how work is judged; budgets stay shared and pressure names the move
+- **Decision:** An optional, lint-parsed `**Profile:**` line (`code`·`game`·`creative`, hybrids primary-first) sets what a decision is, what `implemented` requires, how far build-less reaches and the usual pointer files. Budgets are shared; a repo overrides one with a reasoned `**Budget:**` line. Profiled repos get a **pressure** warning (within 5% of a budget now and across five commits) naming the section to move or entries to archive. An `awaiting <what>` status lets built-but-unjudged entries leave behind a stub. `lint.mjs --workspace` lints nested roots. No Profile line ⇒ unchanged behaviour. Rules live in `references/profiles.md`.
+- **Why:** A Godot repo (832 commits, 45 sessions) sat at every ceiling and spent ~25 commits trimming, then went 20k → 8k by moving one section: structure, not size, and the over-budget warning never fired. Its log held entries built but unplayed.
+- **Alternatives rejected:** per-profile budget numbers (no evidence a larger log lands); a dedicated awaiting set (a state, not an area — [[D-033]]); a detection engine (init already reads the tree); pressure for unprofiled repos (unrequested hook output); scoping build-less in core ([[D-049]]) — it is a visible constitution line.
+- **Status:** implemented · _2026-12-14_ — fixtures only, each pin seen failing under mutation; fixes three nested-root faults. Extends [[D-044]], which rejected only *mandatory* enums.
+- **Revisit if:** pressure fires on a healthy repo, the build-less line is ignored (unprobed), awaiting stubs pile up, or a fourth profile needs a rule the three lack.
+
 ## Domain decision sets
 Live decisions scoped to one domain — full entries out of context, IDs permanent.
 <!-- Every D-nnn below is read as a set index entry (check 4) — keep prose here

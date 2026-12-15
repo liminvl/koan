@@ -15,7 +15,8 @@ export function buildSkill(path, dir, { render = (text) => text, templateName = 
     }
   }
   if (name === 'koan-wrap') {
-    write(join(dir, 'references/document-routing.md'), render(readFileSync(join(src.references, 'document-routing.md'), 'utf8').replace(/\r\n/g, '\n')));
+    for (const file of ['document-routing.md', 'profiles.md'])
+      write(join(dir, 'references', file), render(readFileSync(join(src.references, file), 'utf8').replace(/\r\n/g, '\n')));
   }
   if (name === 'koan-lint') {
     copy(src.lintEngine, join(dir, 'lint.mjs'));

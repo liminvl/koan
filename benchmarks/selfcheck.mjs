@@ -132,7 +132,18 @@ if (!distMissing && sessionStart) {
   const checkpointed = gitInit(mk(clean));
   writeFileSync(join(checkpointed, 'src.js'), 'x');
   writeFileSync(join(checkpointed, 'docs', 'HANDOFF.md'), clean['docs/HANDOFF.md'] + '## In progress\nsrc.js\n');
+  // A nested root (a workspace): porcelain paths are repo-relative, so the nudge
+  // once read every dirty file — a sibling root's included — as deleted, i.e.
+  // unrecorded. A sibling's work is not this root's; its own still is.
+  const nest = (dirtyRel) => {
+    const top = gitInit(mk({ ...Object.fromEntries(Object.entries(clean).map(([f, t]) => [`games/a/${f}`, t])), 'games/b/x.js': 'x' }));
+    writeFileSync(join(top, dirtyRel), 'changed');
+    return sessionStart(join(top, 'games/a'), 'compact');
+  };
+  const nestedOwn = nest('games/a/src.js');
   const pins = [
+    nest('games/b/x.js') === null,
+    typeof nestedOwn === 'string' && nestedOwn.includes('1 uncommitted file is newer'),
     // A project that doesn't use koan must never hear from the hook.
     sessionStart(mk(null)) === null,
     // Nor must a healthy one — additionalContext is a per-session token cost.
@@ -147,7 +158,7 @@ if (!distMissing && sessionStart) {
     sessionStart(dirty, 'startup') === null,
     sessionStart(checkpointed, 'compact') === null,
   ];
-  if (pins.every(Boolean)) console.log('  hook: SessionStart speaks on a fault or an unrecorded compaction, silent otherwise (8 pinned shapes).');
+  if (pins.every(Boolean)) console.log('  hook: SessionStart speaks on a fault or an unrecorded compaction, silent otherwise (10 pinned shapes).');
   else errors.push(`hook: SessionStart does not discriminate — pins ${pins.map((ok, i) => (ok ? null : i + 1)).filter(Boolean).join(', ')} failed (spoke when clean, stayed silent on a fault or an unrecorded compaction, or overran its cap).`);
 }
 

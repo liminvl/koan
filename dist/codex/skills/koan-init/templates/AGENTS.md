@@ -38,6 +38,19 @@ HANDOFF's next step.
      (validation, data loss, security, accessibility), the core constraints. explore
      defers permanence, never discipline. Delete this line to get `build`. -->
 
+**Profile:** code
+<!-- code · game · creative — how work is judged here; koan-lint reads it.
+     Sets: what a decision is, what `implemented` requires (game: the owner
+     played it; creative: a human approved it), how far the build-less ladder
+     reaches, and turns on pressure warnings (a file held at its budget across
+     commits). Hybrid: primary first — "game, code". Delete the line and koan
+     behaves as it did before profiles. For game/creative add, visibly:
+       **Build-less here:** content the owner asked for answers rung one;
+       systems and tooling code still climb the ladder.
+     A budget this repo has outgrown on merit, one value per line, at the
+     start of a line (constitution · decisions · handoff):
+       **Budget:** decisions 40k — <why this repo needs it> -->
+
 **Shape:** <one line — what this repo is, and what proves a change>
 <!-- Cold-start orientation, in plain words; nothing parses it. Examples:
      "web app (Next.js) — proof = npm test + a visual pass"

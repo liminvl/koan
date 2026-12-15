@@ -87,7 +87,10 @@ Entry = **Decision / Why / Alternatives rejected / Status (one line) / Revisit-i
 reason understandable alone; link supporting research or design detail.
 Verification belongs in HANDOFF or dated evidence, not an appended diary.
 **Status uses one leading token** (greppable): `proposed`·`accepted`·
-`implemented`·`superseded`. Format: `- **Status:** implemented · _2026-06-30_`.
+`awaiting`·`implemented`·`superseded`. Format: `- **Status:** implemented · _2026-06-30_`.
+Built but owed a human's judgement (a playtest, a viewing, a UX pass) is
+`awaiting <what>`, never `implemented` — the constitution's **Profile** sets
+what `implemented` requires; see [profiles](references/profiles.md).
 Grep the archive and any domain set before calling something new — supersede,
 don't duplicate.
 
@@ -108,6 +111,15 @@ detail to a linked supporting document. Still over on merit? Split a **domain de
 `benchmarks/` or one film). Keep project-wide constraints and choices in main. Never `@`-import a set — on-demand is the point — and list its IDs
 under `## Domain decision sets` so citations resolve. Add a read-trigger to the
 constitution: `Touching <area>? Read docs/DECISIONS-<domain>.md first.`.
+
+**Awaiting entries** may leave too: one meeting every condition above except
+the human's judgement moves to the archive with its stub under
+`## Awaiting human judgement`. Approved ⇒ `implemented` + dated evidence;
+rejected ⇒ back to main under its ID, reopened or superseded.
+
+**Pressure:** when `koan-lint` says a file has sat at its ceiling, make the
+move it names — never trim lines to fit. Still full on merit? A reasoned
+`**Budget:**` line (see profiles) — then use the numbers lint prints.
 
 **Mechanics:** move the **full entry verbatim** (never trim, never delete). Leave
 a one-line stub in **Archived decisions index**: `- **D-0NN** — <title> —

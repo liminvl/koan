@@ -20,7 +20,12 @@ Use absolute paths to the installed skill and project. Requires Node ≥ 22.
 node "<skill-dir>/lint.mjs" --path "<project-root>"
 ```
 It groups ERRORS then WARNINGS and prints the budget line. Exit code: `0` clean ·
-`1` warnings · `2` errors.
+`1` warnings · `2` errors. Add `--workspace` to lint every koan root under the
+path (a repo of several games, films or services) in one pass.
+
+With a `**Profile:**` line in the constitution it also reports **pressure**: a
+file within 5% of its budget now and across its last five commits. The warning
+names the section to move or the entries to archive — do that, don't trim.
 
 ## Task context
 For a representative task, repeat `--context <project-relative-file>` for each

@@ -111,6 +111,27 @@ Nothing parses it. `/koan-init` writes it after reading the repo, and the real
 proof lives in **Checks** — a test suite, a plan/diff, a health check, an eval,
 or a human pass, whichever the project actually has.
 
+### Profiles
+
+A second, optional line tells koan how work is *judged* here, and `koan-lint`
+reads it:
+
+> `**Profile:** game, code`
+
+Three presets — `code`, `game`, `creative` — set what counts as a decision,
+what `implemented` requires (in a game: the owner played it), how far the
+build-less ladder reaches (content you asked for is not gold-plating), and
+which pointer files the work usually wants. `/koan-init` proposes one with its
+evidence and you confirm, correct or decline. Without the line koan behaves
+exactly as before. A repo holding several games, films or services gives each
+its own koan root; `lint.mjs --workspace --path <top>` checks them all, and the
+top keeps only shared facts and notes.
+
+Work that is built but owed a human's judgement gets the status
+`awaiting <what>` instead of `implemented`. Such an entry can leave the loaded
+log for the archive behind a one-line stub under `## Awaiting human judgement`,
+and `/koan-readback` lists what is waiting on you.
+
 ### Budgets
 
 HANDOFF is capped at ~15k characters, DECISIONS at ~30k, and CLAUDE.md itself
@@ -124,6 +145,13 @@ always Gotchas that became a runbook or a lab notebook — and the fix is a move
 to a pointed-to file, not a trim. The default loaded-chain diagnostic counts the
 constitution, its direct Markdown imports, and the explicit active-log read.
 It does not trace arbitrary prose, nested imports or a host's actual context.
+
+The budgets are the same for every profile. In a profiled repo, lint also
+reports **pressure**: a file within 5% of its budget now and across its last
+five commits. That is the sign of agents trimming lines to stay under a number,
+and the warning names the move instead — the section to relocate, the entries
+to archive. If the file is still full on merit after the move, state it in the
+constitution — `**Budget:** decisions 40k — <why>` — and lint uses that number.
 
 For a task-specific whole-file estimate, select the supporting files explicitly:
 
@@ -362,7 +390,11 @@ moment sessions span days or tools; lint and jazz are on-demand.
 
 **How do I bring an old repo up to the current template?**
 Re-run `/koan-init`. It never overwrites, only adds what's missing (a Checks
-section, the ritual line, a Shape line). It won't rewrite a section you already
+section, the ritual line, a Shape line, a confirmed Profile line). You don't
+have to remember to: `/koan-readback` says so when the constitution lacks a
+Profile or Shape line. The skills themselves are installed once per machine, so
+every repo runs the current lint and hook as soon as you re-push or update the
+plugin; only each repo's own docs need this backfill. It won't rewrite a section you already
 filled in, so to adopt a specific change name the decision and say what it
 means for this repo, e.g.:
 

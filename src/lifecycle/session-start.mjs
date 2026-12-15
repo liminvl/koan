@@ -35,9 +35,14 @@ const MAX_FINDINGS = 5;
 // there is nothing to compare against, and nothing to say.
 function unrecordedWork(root) {
   try {
-    const out = execSync('git status --porcelain', { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString();
-    const paths = out.split('\n').filter(Boolean)
-      .map((l) => l.slice(3).trim().replace(/^"|"$/g, '').split(' -> ').pop());
+    // Porcelain paths are relative to the REPO top, not to cwd. In a nested koan
+    // root (a workspace) they must be scoped to this root and re-based, or every
+    // valid file fails to stat and reads as deleted — i.e. as unrecorded work.
+    const sh = (cmd) => execSync(cmd, { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+    const prefix = sh('git rev-parse --show-prefix').trim();
+    const paths = sh('git status --porcelain -- .').split('\n').filter(Boolean)
+      .map((l) => l.slice(3).trim().replace(/^"|"$/g, '').split(' -> ').pop())
+      .filter((f) => f.startsWith(prefix)).map((f) => f.slice(prefix.length));
     const mtime = (rel) => { try { return statSync(join(root, rel)).mtimeMs; } catch { return Infinity; } };
     const since = mtime('docs/HANDOFF.md');
     return paths.filter((f) => f !== 'docs/HANDOFF.md' && mtime(f) > since).length;

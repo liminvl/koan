@@ -2,7 +2,7 @@
 // koan-lint: deterministic checks on a project's koan docs. Read-only.
 // Exported `lint(root)` is reused by benchmarks/selfcheck.mjs (one engine, one home).
 import { readFileSync, existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
-import { join, resolve, relative, isAbsolute } from 'node:path';
+import { join, resolve, relative, isAbsolute, dirname } from 'node:path';
 import { execSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { harvest } from './debt.mjs';
@@ -53,7 +53,68 @@ export const CONSTITUTION_BUDGET = 20_000;
 // wearing an @ (D-046).
 export const CHAIN_BUDGET = CONSTITUTION_BUDGET + DECISIONS_BUDGET;
 
+// Project-type profiles (D-050). A `**Profile:**` line is the OPT-IN for
+// everything profile-shaped in this file: absent, lint behaves exactly as it did
+// before profiles existed. The profiles share one set of budgets on purpose —
+// the field repo that asked for them went 20k → 8k with one structural move, so
+// the evidence says the wall was structure, not size. What a repo that really
+// needs more gets is a `**Budget:**` line with its reason, not a bigger default.
+export const PROFILES = ['code', 'game', 'creative'];
+// Where the fat usually belongs, named in the pressure message. Never required:
+// a pointer file is created when there is material for it (D-048).
+const POINTER = {
+  game: ' — in a game that is usually docs/feature-map.md (one entry per system) and an asset/licence register',
+  creative: ' — in a production that is usually a scene or shot list, a cut log and an asset/licence register',
+};
+// Pressure: a file within 5% of its ceiling now AND in each of its last five
+// committed versions. Being flush once is a full session; staying flush is
+// agents trimming lines to stay under a number, which the over-budget warning
+// (it fires only past the limit) never sees.
+const NEAR = 0.95;
+const RUN = 5;
+
 const read = (p) => (existsSync(p) ? readFileSync(p, 'utf8') : null);
+const git = (root, cmd) => execSync(`git ${cmd}`, { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+const k = (n) => `${(n / 1000).toFixed(1)}k`;
+
+// The largest `## ` section of a doc — the thing to MOVE, as opposed to trim.
+function fattestSection(text) {
+  return text.split(/^(?=##\s)/m)
+    .map((s) => [s.match(/^##\s+([^\n]*)/)?.[1]?.trim(), s.length])
+    .filter(([h]) => h)
+    .sort((a, b) => b[1] - a[1])[0];
+}
+
+// Full D-entries with their sizes. An entry ends at the NEXT heading of any
+// kind, not the next D-heading — otherwise a parallel series (check 14's shape)
+// inflates the D-entry above it and a diagnostic names the wrong culprit.
+function entries(decisions) {
+  return [...decisions.matchAll(/^###\s+(D-\d+)\b/gm)].map((h) => {
+    const rest = decisions.slice(h.index + h[0].length);
+    const nx = rest.search(/^#{2,3}\s/m);
+    const body = nx >= 0 ? rest.slice(0, nx) : rest;
+    return { id: h[1], size: h[0].length + body.length, status: body.match(/\*\*Status:\*\*\s*_?([a-z]+)/i)?.[1]?.toLowerCase() };
+  });
+}
+const fattestEntries = (decisions) => entries(decisions).sort((a, b) => b.size - a.size).slice(0, 3)
+  .map((e) => `${e.id} ${k(e.size)}`).join(', ');
+
+// Git history is read ONLY when the working copy is already near the ceiling,
+// so a healthy repo pays nothing and a structural fix clears the warning before
+// it is even committed. Blob sizes are counted the way the file on disk is (a
+// CRLF checkout reads ~1 char per line more than the blob git stores).
+function sustained(root, rel, text, limit) {
+  if (text.length < NEAR * limit || text.length > limit) return false;
+  try {
+    const hashes = git(root, `log -${RUN} --format=%H -- "${rel}"`).split('\n').filter(Boolean);
+    if (hashes.length < RUN) return false;
+    const crlf = text.includes('\r\n');
+    return hashes.every((h) => {
+      const blob = git(root, `show ${h}:"./${rel}"`);
+      return blob.length + (crlf && !blob.includes('\r\n') ? blob.split('\n').length - 1 : 0) >= NEAR * limit;
+    });
+  } catch { return false; }
+}
 
 export function lint(root = '.', { contextFiles = [] } = {}) {
   root = resolve(root);
@@ -79,6 +140,27 @@ export function lint(root = '.', { contextFiles = [] } = {}) {
   // unrecognised resolves to `build` SILENTLY: that is today's behavior, and
   // warning here would fire on every project that never opted in.
   const phase = /\*\*Phase:\*\*\s*(explore|build|harden)\b/i.exec(constText)?.[1]?.toLowerCase() ?? 'build';
+
+  // Project profile — line-anchored and strict, so a template comment or a
+  // sentence that mentions a profile never opts a repo in. Hybrids list the
+  // primary first: `**Profile:** game, code`.
+  const kinds = PROFILES.join('|');
+  const profiles = (new RegExp(`^\\*\\*Profile:\\*\\*[ \\t]*((?:${kinds})(?:[ \\t]*[,+][ \\t]*(?:${kinds}))*)`, 'im').exec(constText)?.[1] ?? '')
+    .toLowerCase().split(/[\s,+]+/).filter(Boolean);
+
+  // Per-repo budget override: `**Budget:** decisions 40k — <reason>`. One value
+  // per line, and the reason is the price — a consumer log that should be larger
+  // is that project's judgement (see the DECISIONS note above), but it has to be
+  // a stated one. The hard stop and the chain ceiling are DERIVED from these, so
+  // an override moves them too instead of leaving a stale wall behind it.
+  const limit = { constitution: CONSTITUTION_BUDGET, decisions: DECISIONS_BUDGET, handoff: HANDOFF_BUDGET };
+  for (const m of constText.matchAll(/^\*\*Budget:\*\*[ \t]*(constitution|decisions|handoff)[ \t]+(\d+(?:\.\d+)?)k\b([^\n]*)$/gim)) {
+    const reason = m[3].replace(/<!--.*$/, '').replace(/^[\s—–:,-]+/, '').trim();
+    if (reason.length < 8) warnings.push(`Budget override for ${m[1].toLowerCase()} states no reason and is ignored — write \`**Budget:** ${m[1].toLowerCase()} ${m[2]}k — <why this repo needs it>\`.`);
+    else limit[m[1].toLowerCase()] = Math.round(Number(m[2]) * 1000);
+  }
+  const hard = limit.decisions * (DECISIONS_HARD / DECISIONS_BUDGET);
+  const chain = limit.constitution + limit.decisions;
 
   const handoff = read(p('docs/HANDOFF.md'));
   const decisions = read(p('docs/DECISIONS.md'));
@@ -117,17 +199,14 @@ export function lint(root = '.', { contextFiles = [] } = {}) {
   const budget = [];
   if (constitution) {
     const n = constText.length;
-    budget.push(`${constitution} ${n}/${CONSTITUTION_BUDGET}`);
-    if (n > CONSTITUTION_BUDGET) {
+    budget.push(`${constitution} ${n}/${limit.constitution}`);
+    if (n > limit.constitution) {
       // Name the largest ## section: field constitutions blew up one section at
       // a time (a 1,000-line Gotchas), and the remedy is moving that material
       // to a pointed-to file, not trimming lines evenly.
-      const fattest = constText.split(/^(?=##\s)/m)
-        .map((s) => [s.match(/^##\s+([^\n]*)/)?.[1]?.trim(), s.length])
-        .filter(([h]) => h)
-        .sort((a, b) => b[1] - a[1])[0];
+      const fattest = fattestSection(constText);
       const where = fattest ? ` Largest section: "${fattest[0]}" (${(fattest[1] / 1000).toFixed(1)}k).` : '';
-      warnings.push(`${constitution} is ${n} chars (> ${CONSTITUTION_BUDGET}) and is auto-loaded every session.${where} Runbook, findings or inventory material belongs in a pointed-to file the Start-here line names, not the constitution.`);
+      warnings.push(`${constitution} is ${n} chars (> ${limit.constitution}) and is auto-loaded every session.${where} Runbook, findings or inventory material belongs in a pointed-to file the Start-here line names, not the constitution.`);
     }
     // 3b. The loaded chain: explicit active-log reads plus @-imports (one
     // that points at nothing loads nothing). Reported as `loaded` on the budget
@@ -136,46 +215,68 @@ export function lint(root = '.', { contextFiles = [] } = {}) {
     const imports = [...new Set([...constText.matchAll(/(?:^|\s)@((?:[\w.-]+\/)*[\w.-]+\.md)\b/gm)].map((m) => m[1]).concat(readsLog ? ['docs/DECISIONS.md'] : []))]
       .filter((f) => existsSync(p(f)))
       .map((f) => [f, read(p(f)).length]);
+    // A nested root (a workspace of several koan roots) also loads every
+    // constitution above it, up to the repo top. Profile-gated like the rest:
+    // an unprofiled nested root keeps the number it had.
+    if (profiles.length && !existsSync(p('.git'))) {
+      const above = [];
+      for (let d = dirname(root); ; d = dirname(d)) {
+        const f = join(d, constitution);
+        if (existsSync(f)) above.push([relative(root, f).replace(/\\/g, '/'), read(f).length]);
+        if (existsSync(join(d, '.git'))) { imports.push(...above); break; }
+        if (dirname(d) === d) break;   // no repo above — inherit nothing
+      }
+    }
     const loaded = n + imports.reduce((sum, [, size]) => sum + size, 0);
-    if (imports.length) budget.push(`loaded ${loaded}/${CHAIN_BUDGET}`);
-    if (loaded > CHAIN_BUDGET) {
+    if (imports.length) budget.push(`loaded ${loaded}/${chain}`);
+    if (loaded > chain) {
       const list = imports.sort((a, b) => b[1] - a[1]).map(([f, size]) => `${f} ${(size / 1000).toFixed(1)}k`).join(', ');
-      warnings.push(`${constitution} plus its ${imports.length} session document${imports.length > 1 ? 's' : ''} load ${loaded} chars every session (> ${CHAIN_BUDGET}): ${list}. An import that is not the decision log is a pointed-to file wearing an @ — name it in Start here with a read-trigger instead.`);
+      warnings.push(`${constitution} plus its ${imports.length} session document${imports.length > 1 ? 's' : ''} load ${loaded} chars every session (> ${chain}): ${list}. An import that is not the decision log is a pointed-to file wearing an @ — name it in Start here with a read-trigger instead.`);
     }
   }
   if (handoff != null) {
     const n = handoff.length;
-    budget.push(`HANDOFF ${n}/${HANDOFF_BUDGET}`);
-    if (n > HANDOFF_BUDGET) warnings.push(`docs/HANDOFF.md is ${n} chars (> ${HANDOFF_BUDGET}). Prune.`);
+    budget.push(`HANDOFF ${n}/${limit.handoff}`);
+    if (n > limit.handoff) warnings.push(`docs/HANDOFF.md is ${n} chars (> ${limit.handoff}). Prune.`);
   }
   if (decisions != null) {
     const n = decisions.length;
-    budget.push(`DECISIONS ${n}/${DECISIONS_BUDGET}`);
-    if (n > DECISIONS_HARD) errors.push(`docs/DECISIONS.md is ${n} chars (> hard ${DECISIONS_HARD}). Archive now.`);
-    else if (n > DECISIONS_BUDGET) {
+    budget.push(`DECISIONS ${n}/${limit.decisions}`);
+    if (n > hard) errors.push(`docs/DECISIONS.md is ${n} chars (> hard ${hard}). Archive now.`);
+    else if (n > limit.decisions) {
       // Name the fattest entries: budgets price the file, but when nothing is
       // archivable the fix is compressing entries, and without names "archive
       // settled entries" dead-ends (field: one 9.2k entry was 31% of a log).
       // Diagnostic only fires when already over — a fat entry in a log under
       // budget is that project's judgement, and this stays silent on it.
-      // An entry ends at the NEXT heading of any kind, not the next D-heading —
-      // otherwise a parallel series (check 14's shape) inflates the D-entry
-      // above it and the diagnostic names the wrong culprit.
-      const fat = [...decisions.matchAll(/^###\s+(D-\d+)\b/gm)]
-        .map((h) => {
-          const rest = decisions.slice(h.index + h[0].length);
-          const nx = rest.search(/^#{2,3}\s/m);
-          return [h[1], h[0].length + (nx >= 0 ? nx : rest.length)];
-        })
-        .sort((a, b) => b[1] - a[1]).slice(0, 3)
-        .map(([id, s]) => `${id} ${(s / 1000).toFixed(1)}k`).join(', ');
-      warnings.push(`docs/DECISIONS.md is ${n} chars (> ${DECISIONS_BUDGET}). Archive settled entries, or compress the largest — ${fat} — to five short fields; keep rationale clear and link supporting research or design detail.`);
+      warnings.push(`docs/DECISIONS.md is ${n} chars (> ${limit.decisions}). Archive settled entries, or compress the largest — ${fattestEntries(decisions)} — to five short fields; keep rationale clear and link supporting research or design detail.`);
     }
   }
   for (const s of setFiles) {
     budget.push(`${s.name.replace('docs/DECISIONS-', '').replace('.md', '')} ${s.text.length}/${SET_BUDGET}`);
     if (s.text.length > SET_BUDGET)
       warnings.push(`${s.name} is ${s.text.length} chars (> ${SET_BUDGET}). Split the domain or archive settled entries.`);
+  }
+
+  // 3c. Pressure (D-050) — profiled repos only. One warning per file, and each
+  // names the MOVE: the over-budget messages above already do, but they fire
+  // only past the limit, and a repo held just under it by trimming never hears.
+  if (profiles.length) {
+    const flush = (rel, text, max) => `${rel} has sat within 5% of its ${max} budget (${text.length} now) across its last ${RUN} commits — trimming lines to stay under is not the fix.`;
+    const section = (text) => { const f = fattestSection(text); return f ? `"${f[0]}" (${k(f[1])}, ${Math.round(100 * f[1] / text.length)}% of the file)` : null; };
+    if (constitution && sustained(root, constitution, constText, limit.constitution)) {
+      const s = section(constText);
+      warnings.push(`${flush(constitution, constText, limit.constitution)} ${s ? `Move the largest section, ${s},` : 'Move its inventory or runbook material'} to a pointed-to file and leave a read-trigger in Start here${POINTER[profiles.find((x) => POINTER[x])] ?? ''}.`);
+    }
+    if (handoff != null && sustained(root, 'docs/HANDOFF.md', handoff, limit.handoff)) {
+      const s = section(handoff);
+      warnings.push(`${flush('docs/HANDOFF.md', handoff, limit.handoff)} ${s ? `Largest section: ${s}. ` : ''}Route procedures, findings and finished-work history to their durable homes and keep only the next action and the pointer (koan-wrap §2).`);
+    }
+    if (decisions != null && sustained(root, 'docs/DECISIONS.md', decisions, limit.decisions)) {
+      const all = entries(decisions);
+      const count = (...st) => all.filter((e) => st.includes(e.status)).length;
+      warnings.push(`${flush('docs/DECISIONS.md', decisions, limit.decisions)} Of ${all.length} entries, ${count('implemented', 'superseded')} are settled and ${count('awaiting')} await human judgement: archive the settled ones, move awaiting ones behind a stub (koan-wrap §4), or split a domain set. Largest: ${fattestEntries(decisions)}.`);
+    }
   }
 
   // Optional whole-file task estimate. Explicit selection avoids guessing which
@@ -202,10 +303,10 @@ export function lint(root = '.', { contextFiles = [] } = {}) {
     for (const file of contextFiles) add(file, true);
     const files = [...selected.values()].sort((a, b) => b[1] - a[1]);
     const total = files.reduce((sum, [, size]) => sum + size, 0);
-    budget.push(`task-context ${total}/${CHAIN_BUDGET} (whole files; core + direct imports + selected)`);
+    budget.push(`task-context ${total}/${chain} (whole files; core + direct imports + selected)`);
     budget.push(`task-files ${files.map(([file, size]) => `${file} ${size}`).join(', ')}`);
-    if (total > CHAIN_BUDGET)
-      warnings.push(`Selected task context is ${total} chars (> ${CHAIN_BUDGET}). Review the largest files and broad read triggers; use section pointers or split by task before cutting evidence. This is a whole-file estimate, not a measured model context.`);
+    if (total > chain)
+      warnings.push(`Selected task context is ${total} chars (> ${chain}). Review the largest files and broad read triggers; use section pointers or split by task before cutting evidence. This is a whole-file estimate, not a measured model context.`);
   }
 
   // 4. decision-ID integrity
@@ -277,7 +378,8 @@ export function lint(root = '.', { contextFiles = [] } = {}) {
       const dirty = execSync('git status --porcelain -- docs/HANDOFF.md', { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
       const last = execSync('git log -1 --format=%H -- docs/HANDOFF.md', { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
       if (!dirty && last) {
-        const behind = execSync(`git rev-list --count ${last}..HEAD`, { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+        // `-- .`: a nested root is stale against ITS subtree, not a sibling root's commits.
+        const behind = execSync(`git rev-list --count ${last}..HEAD -- .`, { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
         if (Number(behind) > 0) warnings.push(`docs/HANDOFF.md is ${behind} commit(s) behind HEAD — may be stale.`);
       }
     } catch { /* not a git repo or git unavailable — skip */ }
@@ -342,7 +444,7 @@ export function lint(root = '.', { contextFiles = [] } = {}) {
     const claim = section.replace(/`[^`]*`|"[^"]*"/g, '');
     if (/\buncommitted\b|\bnot (?:yet )?committed\b/i.test(claim)) {
       try {
-        const dirty = execSync('git status --porcelain', { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+        const dirty = execSync('git status --porcelain -- .', { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
         if (!dirty) warnings.push('docs/HANDOFF.md "Current state" claims uncommitted work but the working tree is clean — the claim outlived its commit. Rewrite as committed state (with the hash).');
       } catch { /* not a git repo or git unavailable — skip */ }
     }
@@ -385,7 +487,25 @@ export function lint(root = '.', { contextFiles = [] } = {}) {
       warnings.push(`docs/DECISIONS.md carries a parallel ${prefix}-series (${ids[0]}…${ids[ids.length - 1]}, ${ids.length} entr${ids.length > 1 ? 'ies' : 'y'}) the integrity checks cannot see — full entries use ### D-nnn, or the series is a domain split by another name: move it to docs/DECISIONS-<domain>.md.`);
   }
 
-  return { errors, warnings, budget, phase };
+  return { errors, warnings, budget, phase, profiles };
+}
+
+// Every koan root under `top`: a directory holding docs/HANDOFF.md or
+// docs/DECISIONS.md (either one, so a root that lost a file is still found and
+// linted rather than silently skipped). Bounded depth, no dot-dirs, no installs.
+export function workspaceRoots(top, depth = 3) {
+  top = resolve(top);
+  const out = [];
+  const walk = (dir, left) => {
+    if (existsSync(join(dir, 'docs', 'HANDOFF.md')) || existsSync(join(dir, 'docs', 'DECISIONS.md'))) out.push(dir);
+    if (!left) return;
+    let names = [];
+    try { names = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of names)
+      if (e.isDirectory() && !e.name.startsWith('.') && !['node_modules', 'dist', 'docs'].includes(e.name)) walk(join(dir, e.name), left - 1);
+  };
+  walk(top, depth);
+  return out;
 }
 
 function duplicates(arr) {
@@ -426,12 +546,39 @@ if (isMain) {
     }
     contextFiles.push(file);
   }
-  const { errors, warnings, budget, phase } = lint(root, { contextFiles });
-  for (const e of errors) console.error(`ERROR: ${e}`);
-  for (const w of warnings) console.error(`WARN:  ${w}`);
-  if (budget.length) console.log(`budget: ${budget.join(' · ')} · phase ${phase}`);
-  const verdict = errors.length ? `${errors.length} error(s) to fix`
-    : warnings.length ? `${warnings.length} warning(s)` : 'clean';
-  console.log(`koan-lint: ${verdict}`);
-  process.exit(errors.length ? 2 : warnings.length ? 1 : 0);
+  const report = (dir, extra = []) => {
+    const { errors, warnings, budget, phase, profiles } = lint(dir, { contextFiles });
+    warnings.push(...extra);
+    for (const e of errors) console.error(`ERROR: ${e}`);
+    for (const w of warnings) console.error(`WARN:  ${w}`);
+    if (budget.length) console.log(`budget: ${budget.join(' · ')} · phase ${phase}${profiles.length ? ` · profile ${profiles.join(', ')}` : ''}`);
+    const verdict = errors.length ? `${errors.length} error(s) to fix`
+      : warnings.length ? `${warnings.length} warning(s)` : 'clean';
+    console.log(`koan-lint: ${verdict}`);
+    return errors.length ? 2 : warnings.length ? 1 : 0;
+  };
+
+  // --workspace: lint every koan root under --path in one pass. The rule for the
+  // top: it holds what every root shares — a constitution of shared facts and
+  // reference notes — and no HANDOFF or decision log, which belong to a root.
+  if (process.argv.includes('--workspace')) {
+    const top = resolve(root);
+    const roots = workspaceRoots(top);
+    const nested = roots.filter((r) => r !== top);
+    if (!nested.length) {
+      console.error(`ERROR: no koan roots (a docs/HANDOFF.md or docs/DECISIONS.md) under ${top}.`);
+      process.exit(2);
+    }
+    let code = 0;
+    for (const r of roots) {
+      console.log(`\n== ${relative(top, r).replace(/\\/g, '/') || '.'}`);
+      code = Math.max(code, report(r, r === top
+        ? ['The workspace root holds its own HANDOFF or decision log beside nested koan roots — state and decisions belong to one root; keep only shared facts and notes here.']
+        : []));
+    }
+    console.log(`\nkoan-lint workspace: ${roots.length} roots · ${['clean', 'warnings', 'errors to fix'][code]}`);
+    process.exit(code);
+  }
+
+  process.exit(report(root));
 }

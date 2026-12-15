@@ -21,5 +21,12 @@
      - **Status:** accepted · 2026-06-30
      - **Revisit if:** the framework gives middleware reliable verified-session access. -->
 
+## Awaiting human judgement
+<!-- built, not yet judged by a person (playtest, viewing, UX pass). Full entry
+     in the archive, Status `awaiting <what>`:
+     - **D-0NN** — <title> — awaiting <what> · archived
+     Approved → Status implemented, stub moves below. Rejected → entry returns
+     to the main log. Delete this section if nothing is waiting. -->
+
 ## Archived decisions index
 <!-- one stub per archived decision: - **D-0NN** — <title> — <status> · archived -->

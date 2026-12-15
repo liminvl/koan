@@ -17,6 +17,7 @@ tooling, a gate, or how a change is judged? Read `docs/DECISIONS-method.md` —
 both are deliberately outside the auto-loaded log ([[D-033]]).
 
 **Phase:** harden
+**Profile:** code
 <!-- In harden, prefer the boring fix; new surface needs a reason. Native
      Claude/Codex bundles and the AGENTS core share src (D-002). -->
 

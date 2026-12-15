@@ -22,6 +22,8 @@ proves a change is done here** (a test suite, a plan/diff, a health check, an
 eval, a human viewing it). Play it back in ≤3 lines — "I read this as X because
 Y; proof looks like Z" — and ask only where you're unsure or safety rides on it.
 `references/project-shapes.md` has the clues per shape and what each one seeds.
+Then propose a **profile** (`code`, `game` or `creative`) with its evidence and
+let the human confirm, correct or decline — [profiles](references/profiles.md).
 
 ## 1. Create the files if missing
 - **AGENTS.md** — the constitution: stack, how to run, **Shape**,
@@ -36,8 +38,8 @@ has a constitution, create only the bridge in §2.
 ### 1a. Backfill into an existing setup
 If the constitution exists, don't overwrite — but ADD any template section it's
 missing (additive, never touch existing content): a **Checks** section if absent;
-an **Objective** section in HANDOFF; the current ritual line and a **Shape**
-line in "Start here". List each backfill in the report.
+an **Objective** section in HANDOFF; the current ritual line, a **Shape** line
+and a confirmed **Profile** line in "Start here". List each backfill in the report.
 
 ## 2. Wire the read instructions
 AGENTS.md explicitly says: `Read docs/DECISIONS.md at session start.`
@@ -59,7 +61,8 @@ If both files exist, preserve their content and reconcile wiring; don't duplicat
   from repo or conversation? Ask one question, don't guess.
 - Set **Phase:** from what the repo shows — a spike with no tests or users is
   `explore`, shipped-and-depended-on is `harden`. Unsure ⇒ `build`.
-- Write the **Shape:** line from §0, in plain words.
+- Write the **Shape:** line from §0, in plain words, and the confirmed
+  **Profile:** line (plus its build-less line for `game`/`creative`).
 - Pick 2–4 **canonical artifacts** — whatever shows how this repo's work is done:
   a route and a test, a playbook role, a runbook, a chapter → paths under
   "Canonical examples". Pointers only, never paste; prefer the most recently
@@ -91,4 +94,4 @@ Skip this when the repo already answers it — seed from reality per step 3.
 ## 4. Report
 Report files created/backfilled, Shape, and HANDOFF/DECISIONS sizes (vs ~15k/~30k).
 Suggest reviewing the constitution before relying on it.
-<!-- koan v0.1.0 · build 643e7f19 -->
+<!-- koan v0.1.0 · build a98d63b2 -->
